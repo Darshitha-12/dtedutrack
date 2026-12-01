@@ -619,13 +619,15 @@ function mapCyberDTScript(value: string, table: Record<string, string>): string 
 
 /**
  * Characters from scripts that should never appear inside a Sinhala reply.
- * Gemini occasionally bleeds a random Indic/SE-Asian glyph into a Sinhala word
- * (e.g. "ග්‍රානා" mixing Thai, or "ප්‍රභාවිච්ඡේදනය" mixing Devanagari), which reads
- * as gibberish. When the text already contains Sinhala, drop the stray glyphs
- * so the word stays Sinhala-only.
+ * Gemini occasionally bleeds a random foreign glyph into a Sinhala word (for
+ * example "ග්‍රානා" mixing Thai, "ප්‍රභාවිච්ඡේදනය" mixing Devanagari, or
+ * "උදාහරණとし" mixing Japanese), which reads as gibberish. When the text
+ * already contains Sinhala, drop those stray glyphs so the word stays
+ * Sinhala-only. Greek letters (α, β, Δ, π …) are deliberately NOT touched —
+ * they are valid science notation.
  */
 const CYBER_DT_FOREIGN_SCRIPT_RE =
-  /[\u0900-\u0D7F\u0E00-\u0EFF\u0F00-\u0FFF\u1000-\u109F\u1780-\u17FF]/g;
+  /[\u0900-\u0D7F\u0E00-\u0EFF\u0F00-\u0FFF\u1000-\u109F\u1780-\u17FF\u3000-\u30FF\u3400-\u4DBF\u4E00-\u9FFF\uAC00-\uD7AF\uFF00-\uFFEF]/g;
 const CYBER_DT_SINHALA_RE = /[\u0D80-\u0DFF]/;
 
 /** Removes stray non-Sinhala Indic/SE-Asian glyphs from Sinhala text. */
