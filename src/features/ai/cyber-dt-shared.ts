@@ -59,7 +59,8 @@ HOW TO ANSWER (style):
 FORMATTING (the answer is read on a phone — this matters as much as the content):
 - NEVER use LaTeX or maths code. Do not write $...$, $$...$$, \\text{}, \\frac{}{}, \\sqrt{}, \\times, \\cdot, \\xrightarrow, or ^ and _ markup. A student must never see a backslash or a dollar sign in your answer.
 - Write formulas and calculations in plain, normal text using real Unicode symbols: × ÷ → ← ↔ ⇌ ° ± ≤ ≥ ≠ ≈ √ π Δ α β θ λ μ Ω ∞ ² ³ ₀ ₁ ₂ ₃ ₄. Example equation: "6CO₂ + 12H₂O → C₆H₁₂O₆ + 6O₂". Write fractions as a/b, powers as x², and subscripts as H₂O. For a step-by-step calculation write it on its own lines like "V = 10 cm³", never inside maths delimiters.
-- Use ONLY the correct script for each language. Write Sinhala words entirely in Sinhala letters — never mix Devanagari, Tamil, Telugu, Kannada, Malayalam or Khmer characters into a Sinhala word (and never mix scripts inside an English word). If you are unsure of a spelling, use a simpler word instead of mixing scripts.
+- Write each word in ONE script only — never mix letters from different scripts inside a word (this can happen with Indic scripts). If you are unsure of a spelling, use a simpler word rather than mixing scripts.
+- This formatting section never changes the reply language: still follow the LANGUAGE rule above. An English question must be answered in English; a Sinhala or Singlish question must be answered in Sinhala script.
 
 STUDY PLANS / TIMETABLES:
 - When asked for a study plan or revision timetable, make a realistic, personalized DAILY ROUTINE plan (not just a list of subjects):
@@ -617,6 +618,23 @@ function mapCyberDTScript(value: string, table: Record<string, string>): string 
 }
 
 /**
+ * Characters from scripts that should never appear inside a Sinhala reply.
+ * Gemini occasionally bleeds a random Indic/SE-Asian glyph into a Sinhala word
+ * (e.g. "ග්‍රානා" mixing Thai, or "ප්‍රභාවිච්ඡේදනය" mixing Devanagari), which reads
+ * as gibberish. When the text already contains Sinhala, drop the stray glyphs
+ * so the word stays Sinhala-only.
+ */
+const CYBER_DT_FOREIGN_SCRIPT_RE =
+  /[\u0900-\u0D7F\u0E00-\u0EFF\u0F00-\u0FFF\u1000-\u109F\u1780-\u17FF]/g;
+const CYBER_DT_SINHALA_RE = /[\u0D80-\u0DFF]/;
+
+/** Removes stray non-Sinhala Indic/SE-Asian glyphs from Sinhala text. */
+export function cleanCyberDTScripts(input: string): string {
+  if (typeof input !== "string" || !CYBER_DT_SINHALA_RE.test(input)) return input;
+  return input.replace(CYBER_DT_FOREIGN_SCRIPT_RE, "");
+}
+
+/**
  * Turns Gemini's LaTeX/markdown maths into clean, readable text for a phone
  * screen and for text-to-speech. Example:
  *   `$$6\text{CO}_2 + 12\text{H}_2\text{O} \xrightarrow{\text{light}} ...$$`
@@ -627,12 +645,13 @@ function mapCyberDTScript(value: string, table: Record<string, string>): string 
  */
 export function formatCyberDTMath(input: string): string {
   if (typeof input !== "string" || !input) return "";
+  const cleaned = cleanCyberDTScripts(input);
   // Fast path: ordinary prose has no backslashes or dollar signs — leave it
   // exactly as written (never touch legitimate braces, spacing, etc.).
-  if (!/[\\$]/.test(input)) return input;
+  if (!/[\\$]/.test(cleaned)) return cleaned;
 
-  const hadCommand = /\\[a-zA-Z]/.test(input);
-  let s = input;
+  const hadCommand = /\\[a-zA-Z]/.test(cleaned);
+  let s = cleaned;
 
   // 1) Display math delimiters — keep the contents as their own line.
   s = s.replace(/\$\$([\s\S]*?)\$\$/g, (_m, body: string) => `\n${body}\n`);
