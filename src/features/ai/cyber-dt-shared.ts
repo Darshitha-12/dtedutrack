@@ -56,6 +56,11 @@ HOW TO ANSWER (style):
 - Write technical terms in both Sinhala and English where helpful (e.g. "මයිටෝසිස් (mitosis)").
 - Ask a short follow-up question at the very end only if it helps the student continue revising.
 
+FORMATTING (the answer is read on a phone — this matters as much as the content):
+- NEVER use LaTeX or maths code. Do not write $...$, $$...$$, \\text{}, \\frac{}{}, \\sqrt{}, \\times, \\cdot, \\xrightarrow, or ^ and _ markup. A student must never see a backslash or a dollar sign in your answer.
+- Write formulas and calculations in plain, normal text using real Unicode symbols: × ÷ → ← ↔ ⇌ ° ± ≤ ≥ ≠ ≈ √ π Δ α β θ λ μ Ω ∞ ² ³ ₀ ₁ ₂ ₃ ₄. Example equation: "6CO₂ + 12H₂O → C₆H₁₂O₆ + 6O₂". Write fractions as a/b, powers as x², and subscripts as H₂O. For a step-by-step calculation write it on its own lines like "V = 10 cm³", never inside maths delimiters.
+- Use ONLY the correct script for each language. Write Sinhala words entirely in Sinhala letters — never mix Devanagari, Tamil, Telugu, Kannada, Malayalam or Khmer characters into a Sinhala word (and never mix scripts inside an English word). If you are unsure of a spelling, use a simpler word instead of mixing scripts.
+
 STUDY PLANS / TIMETABLES:
 - When asked for a study plan or revision timetable, make a realistic, personalized DAILY ROUTINE plan (not just a list of subjects):
   1. A day-wise markdown table with: date/day, TIME BLOCK (real clock times, e.g. "06:30–08:00"), subject + topic or unit, and activity type (learning / revising / past papers).
@@ -528,6 +533,199 @@ export function sanitizeCyberDTActions(input: unknown): CyberDTAction[] {
 }
 
 /**
+ * Readable replacements for the LaTeX commands Gemini produces most often.
+ * The model is asked to avoid LaTeX entirely (see {@link CYBER_DT_SYSTEM_PROMPT}),
+ * but this table is the safety net so a stray command never reaches the screen.
+ */
+const CYBER_DT_LATEX_SYMBOLS: Record<string, string> = {
+  times: "×",
+  cdot: "·",
+  div: "÷",
+  pm: "±",
+  mp: "∓",
+  approx: "≈",
+  neq: "≠",
+  leq: "≤",
+  le: "≤",
+  geq: "≥",
+  ge: "≥",
+  ll: "≪",
+  gg: "≫",
+  to: "→",
+  rightarrow: "→",
+  longrightarrow: "→",
+  leftarrow: "←",
+  longleftarrow: "←",
+  leftrightarrow: "↔",
+  Rightarrow: "⇒",
+  Leftarrow: "⇐",
+  Leftrightarrow: "⇔",
+  rightleftharpoons: "⇌",
+  uparrow: "↑",
+  downarrow: "↓",
+  degree: "°",
+  circ: "°",
+  infty: "∞",
+  partial: "∂",
+  Delta: "Δ",
+  delta: "δ",
+  alpha: "α",
+  beta: "β",
+  gamma: "γ",
+  theta: "θ",
+  lambda: "λ",
+  mu: "μ",
+  pi: "π",
+  rho: "ρ",
+  sigma: "σ",
+  omega: "ω",
+  Omega: "Ω",
+  sum: "Σ",
+  prod: "Π",
+  int: "∫",
+  propto: "∝",
+  ldots: "…",
+  cdots: "…",
+  dots: "…",
+};
+
+const CYBER_DT_SUBSCRIPT: Record<string, string> = {
+  "0": "₀", "1": "₁", "2": "₂", "3": "₃", "4": "₄",
+  "5": "₅", "6": "₆", "7": "₇", "8": "₈", "9": "₉",
+  "+": "₊", "-": "₋", "=": "₌", "(": "₍", ")": "₎",
+  a: "ₐ", e: "ₑ", h: "ₕ", i: "ᵢ", j: "ⱼ", k: "ₖ", l: "ₗ",
+  m: "ₘ", n: "ₙ", o: "ₒ", p: "ₚ", r: "ᵣ", s: "ₛ", t: "ₜ",
+  u: "ᵤ", v: "ᵥ", x: "ₓ",
+};
+
+const CYBER_DT_SUPERSCRIPT: Record<string, string> = {
+  "0": "⁰", "1": "¹", "2": "²", "3": "³", "4": "⁴",
+  "5": "⁵", "6": "⁶", "7": "⁷", "8": "⁸", "9": "⁹",
+  "+": "⁺", "-": "⁻", "=": "⁼", "(": "⁽", ")": "⁾",
+  n: "ⁿ", i: "ⁱ", x: "ˣ",
+};
+
+/** Maps every character of `value`, or returns null if one has no glyph. */
+function mapCyberDTScript(value: string, table: Record<string, string>): string | null {
+  let out = "";
+  for (const ch of value) {
+    const mapped = table[ch];
+    if (!mapped) return null;
+    out += mapped;
+  }
+  return out || null;
+}
+
+/**
+ * Turns Gemini's LaTeX/markdown maths into clean, readable text for a phone
+ * screen and for text-to-speech. Example:
+ *   `$$6\text{CO}_2 + 12\text{H}_2\text{O} \xrightarrow{\text{light}} ...$$`
+ * becomes `6CO₂ + 12H₂O → (light) ...`.
+ *
+ * The prompt already tells the model not to use LaTeX; this is a defensive
+ * safety net and is intentionally idempotent, so running it twice is harmless.
+ */
+export function formatCyberDTMath(input: string): string {
+  if (typeof input !== "string" || !input) return "";
+  // Fast path: ordinary prose has no backslashes or dollar signs — leave it
+  // exactly as written (never touch legitimate braces, spacing, etc.).
+  if (!/[\\$]/.test(input)) return input;
+
+  const hadCommand = /\\[a-zA-Z]/.test(input);
+  let s = input;
+
+  // 1) Display math delimiters — keep the contents as their own line.
+  s = s.replace(/\$\$([\s\S]*?)\$\$/g, (_m, body: string) => `\n${body}\n`);
+  s = s.replace(/\\\[([\s\S]*?)\\\]/g, (_m, body: string) => `\n${body}\n`);
+  // 2) Inline math delimiters.
+  s = s.replace(/\\\(([\s\S]*?)\\\)/g, "$1");
+  s = s.replace(/\$([^$\n]+)\$/g, "$1");
+
+  // 3) Sub/superscripts → Unicode. Done early so brace groups like 10^{-3}
+  //    collapse before fractions/roots are parsed. Only digits and explicit
+  //    {…} groups are converted, so ordinary words (file_name) stay intact.
+  s = s.replace(/_\{([^{}]+)\}/g, (m, v: string) => mapCyberDTScript(v, CYBER_DT_SUBSCRIPT) ?? m);
+  s = s.replace(/\^\{([^{}]+)\}/g, (m, v: string) => mapCyberDTScript(v, CYBER_DT_SUPERSCRIPT) ?? m);
+  s = s.replace(/_([0-9])/g, (m, c: string) => mapCyberDTScript(c, CYBER_DT_SUBSCRIPT) ?? m);
+  s = s.replace(/\^([0-9])/g, (m, c: string) => mapCyberDTScript(c, CYBER_DT_SUPERSCRIPT) ?? m);
+  s = s.replace(/\^\s*\{\s*\\?(?:circ|degree)\s*\}/g, "°");
+  s = s.replace(/\^\s*\\?(?:circ|degree)\b/g, "°");
+
+  // 4) Text/maths wrappers: \text{...}, \mathrm{...}, \ce{...} → inner text.
+  //    Repeat so nested groups fully unwrap before structures are parsed.
+  for (let pass = 0; pass < 6; pass++) {
+    s = s.replace(
+      /\\(?:text|textrm|textbf|textit|mathrm|mathbf|mathit|mathsf|mathtt|operatorname|ce|pu)\s*\{([^{}]*)\}/g,
+      "$1",
+    );
+  }
+
+  // 5) Fractions: \frac{a}{b} → (a)/(b). Repeat for simple nesting.
+  for (let pass = 0; pass < 3; pass++) {
+    s = s.replace(
+      /\\[dt]?frac\s*\{([^{}]*)\}\s*\{([^{}]*)\}/g,
+      (_m, a: string, b: string) => `(${a.trim()})/(${b.trim()})`,
+    );
+  }
+
+  // 6) Roots.
+  s = s.replace(
+    /\\sqrt\s*\[([^\]]*)\]\s*\{([^{}]*)\}/g,
+    (_m, n: string, x: string) => {
+      const degree = n.trim();
+      const sign = degree === "3" ? "∛" : degree === "4" ? "∜" : `√[${degree}]`;
+      return `${sign}(${x.trim()})`;
+    },
+  );
+  s = s.replace(/\\sqrt\s*\{([^{}]*)\}/g, (_m, x: string) => `√(${x.trim()})`);
+
+  // 7) Labelled arrows — text is already unwrapped, so the groups are plain.
+  s = s.replace(
+    /\\xrightarrow\s*(?:\[([^\]]*)\])?\s*\{([^{}]*)\}/g,
+    (_m, below: string, above: string) => {
+      const label = (above || below || "").replace(/\\[a-zA-Z]+\s*/g, "").trim();
+      return label ? ` → (${label}) ` : " → ";
+    },
+  );
+  s = s.replace(
+    /\\xleftarrow\s*(?:\[([^\]]*)\])?\s*\{([^{}]*)\}/g,
+    (_m, below: string, above: string) => {
+      const label = (above || below || "").replace(/\\[a-zA-Z]+\s*/g, "").trim();
+      return label ? ` ← (${label}) ` : " ← ";
+    },
+  );
+
+  // 8) Structural commands that have no visible symbol.
+  s = s.replace(
+    /\\(?:left|right|big|Big|bigg|Bigg|displaystyle|textstyle|scriptstyle|limits|nolimits)\b/g,
+    "",
+  );
+
+  // 9) Named symbols (×, ÷, →, °, π …).
+  s = s.replace(/\\([a-zA-Z]+)/g, (whole, name: string) =>
+    Object.prototype.hasOwnProperty.call(CYBER_DT_LATEX_SYMBOLS, name)
+      ? CYBER_DT_LATEX_SYMBOLS[name]
+      : whole,
+  );
+
+  // 10) Escaped punctuation: \% \_ \& \# \$ \{ \}.
+  s = s.replace(/\\([%_&#${}])/g, "$1");
+
+  // 11) Any command left over: drop the backslash, keep the word readable.
+  s = s.replace(/\\([a-zA-Z]+)/g, "$1");
+  s = s.replace(/\\(.)/g, "$1");
+
+  // 12) Leftover LaTeX grouping braces are never useful on screen.
+  if (hadCommand) s = s.replace(/[{}]/g, "");
+
+  // 13) Tidy the whitespace the delimiters left behind.
+  s = s.replace(/[ \t]+\n/g, "\n");
+  s = s.replace(/\n{3,}/g, "\n\n");
+  s = s.replace(/[ \t]{2,}/g, " ");
+  return s.trim();
+}
+
+/**
  * Splits a model reply into the visible text and its validated actions. The
  * block may be missing (the normal case), malformed (dropped) or followed by
  * stray prose (kept as part of the visible answer).
@@ -535,7 +733,7 @@ export function sanitizeCyberDTActions(input: unknown): CyberDTAction[] {
 export function splitCyberDTActions(raw: string): { text: string; actions: CyberDTAction[] } {
   const source = typeof raw === "string" ? raw : "";
   const open = source.indexOf(CYBER_DT_ACTIONS_OPEN);
-  if (open < 0) return { text: source.trim(), actions: [] };
+  if (open < 0) return { text: formatCyberDTMath(source.trim()), actions: [] };
 
   const close = source.indexOf(CYBER_DT_ACTIONS_CLOSE, open + CYBER_DT_ACTIONS_OPEN.length);
   const jsonEnd = close >= 0 ? close : source.length;
@@ -544,7 +742,7 @@ export function splitCyberDTActions(raw: string): { text: string; actions: Cyber
     close >= 0 ? source.slice(close + CYBER_DT_ACTIONS_CLOSE.length) : ""
   }`.trim();
 
-  return { text, actions: sanitizeCyberDTActions(parseJsonLoose(jsonText)) };
+  return { text: formatCyberDTMath(text), actions: sanitizeCyberDTActions(parseJsonLoose(jsonText)) };
 }
 
 // ===== Live date & time context =============================================

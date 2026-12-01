@@ -1,4 +1,5 @@
 import * as React from "react";
+import { formatCyberDTMath } from "../cyber-dt-shared";
 
 /**
  * A tiny markdown renderer for Cyber DT AI messages.
@@ -57,7 +58,9 @@ interface TableRow {
  * numbered lists, markdown tables and --- separators.
  */
 export function CyberDTMessageBody({ text }: { text: string }) {
-  const lines = text.replace(/\r\n/g, "\n").split("\n");
+  // Defence in depth: even if a saved/streamed message still contains LaTeX,
+  // the renderer shows readable text (×, →, H₂O) instead of raw commands.
+  const lines = formatCyberDTMath(text).replace(/\r\n/g, "\n").split("\n");
   const blocks: React.ReactNode[] = [];
   let i = 0;
   let key = 0;

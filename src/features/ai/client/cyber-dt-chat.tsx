@@ -45,6 +45,7 @@ import {
   geminiStreamEndpoint,
   cyberDTModelChain,
   parseSSEBuffer,
+  formatCyberDTMath,
   sanitizeCyberDTActions,
   splitCyberDTActions,
   CYBER_DT_ACTIONS_OPEN,
@@ -316,7 +317,7 @@ function getSpeechRecognitionCtor(): SpeechRecognitionCtor | null {
 
 /** Strips markdown so the text-to-speech engine reads words, not symbols. */
 function speechFriendly(markdown: string): string {
-  return markdown
+  return formatCyberDTMath(markdown)
     .replace(/```[\s\S]*?```/g, " ")
     .replace(/`([^`]+)`/g, "$1")
     .replace(/!\[[^\]]*\]\([^)]*\)/g, " ")
@@ -660,13 +661,17 @@ export function CyberDTChat({
       const now = Date.now();
       if (now - lastFlush > 80) {
         lastFlush = now;
-        setMessages((prev) => prev.map((m) => (m.id === aiId ? { ...m, text: full } : m)));
+        setMessages((prev) =>
+          prev.map((m) => (m.id === aiId ? { ...m, text: formatCyberDTMath(full) } : m)),
+        );
       }
     };
     const finishStreaming = (finalText?: string) => {
       setMessages((prev) =>
         prev.map((m) =>
-          m.id === aiId ? { ...m, text: finalText ?? m.text, streaming: false } : m,
+          m.id === aiId
+            ? { ...m, text: formatCyberDTMath(finalText ?? m.text), streaming: false }
+            : m,
         ),
       );
     };
@@ -803,6 +808,9 @@ export function CyberDTChat({
       finalText = answer ?? aiText;
       finishStreaming(finalText);
     }
+
+    // Never keep raw LaTeX in the stored reply or hand it to text-to-speech.
+    finalText = formatCyberDTMath(finalText);
 
     // 4) Run the in-app actions the model attached (alarm, reminder, goal,
     //    exam date, tool). Regenerate re-asks a question that already ran its
